@@ -1,0 +1,36 @@
+name: One-off iOS simulator
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  statuses: write
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - name: Download pinned test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          base="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA"
+          curl -fsSL "$base/runner.sh" -o runner.sh
+          curl -fsSL "$base/remote-proxy.cjs" -o remote-proxy.cjs
+          curl -fsSL 'https://registry.npmjs.org/appium-webdriveragent/-/appium-webdriveragent-17.2.0.tgz' -o wda.tgz
+          actual="$(openssl dgst -sha512 -binary wda.tgz | openssl base64 -A)"
+          test "$actual" = 'P6Ptpl0k8fV3zffIvWp2k856iLWoOcEM4Kd50c6pi/ByMlikaXvOUDUwo9W4mhc+WPMiWQABbmBU/2jAdWC3vQ=='
+          tar -xzf wda.tgz
+          curl -fsSL 'https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-darwin-arm64.tgz' -o cloudflared.tgz
+          echo 'f6d58eeec91ad1ec5fd1f7e4a587303772929b2625be5d24068033851c36ff55  cloudflared.tgz' | shasum -a 256 -c -
+          tar -xzf cloudflared.tgz
+          test -x ./cloudflared
+      - name: Start isolated simulator and authenticated tunnel
+        shell: bash
+        env:
+          WDA_PROXY_TOKEN: ${{ secrets.WDA_PROXY_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash "$RUNNER_TEMP/runner.sh"
